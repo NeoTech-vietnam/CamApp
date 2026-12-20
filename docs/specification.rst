@@ -29,6 +29,9 @@ Specification of CamApp
    * - 2026-11-22
      - 1.0
      - Initial specification of the manifest-selected implementation.
+   * - 2026-12-20
+     - 1.1
+     - External network setup in the dashboard and the supervisor (``NEOCAM-SWS-CamApp-005`` and ``-006``), allocated from ``SRS_NeoCam_00003``, ``-00005``, ``-00006``, ``-00007`` and ``-00010`` in ``NEOCAM-SRS-ExternalNetwork``. The page now declares UTF-8. Each new or changed function, type and setting carries a ``TRACE[...]`` comment with its requirement IDs, and each test case has an ID.
 
 .. contents:: Contents
    :local:
@@ -37,7 +40,7 @@ Specification of CamApp
 1 Introduction and functional overview
 --------------------------------------
 
-CamApp implements the camera dashboard, photo/profile supervision, diagnostic metrics and device-facing glue. The ASW, ASV and DE components use Rte ports to reach the camera services.
+CamApp implements the camera dashboard, photo/profile supervision, diagnostic metrics and device-facing glue. The ASW, ASV and DE components use Rte ports to reach the camera services. The dashboard also lets the user make the camera join an external Wi-Fi network, such as a home router or a phone hotspot, so that a phone on that network sees the camera and keeps its Internet access.
 
 2 Acronyms and abbreviations
 ----------------------------
@@ -70,6 +73,9 @@ CamApp implements the camera dashboard, photo/profile supervision, diagnostic me
 * Application callbacks expect initialized Rte wiring. The HMI initialization takes a camera information snapshot.
 * Borrowed frame descriptors used for diagnostics remain valid during the callback. Frame leases returned by capture must be released.
 * A profile-change result reports admission. The pipeline owns completion and recovery.
+* A join result reports that the request was stored and started. The Wi-Fi stack owns joining and retrying; the dashboard follows it through the status.
+* The dashboard must fit the 6144-byte page buffer of HttpSrv. It is 4738 bytes with the sensor name ``OV3660``.
+* The application does not keep the external network passphrase. It passes it on and never reads it back.
 
 5 Dependencies and file structure
 ---------------------------------
@@ -117,6 +123,15 @@ CamApp implements the camera dashboard, photo/profile supervision, diagnostic me
      - :ref:`DE CamDev device access <sws-camapp-device>`
      - `DE/CamDev/CamDev.c <https://github.com/NeoTech-vietnam/CamApp/blob/9d0e15bb06aa5c036d4d9e16c1d6f677ceb75883/DE/CamDev/CamDev.c>`__ and ``test/test_application.c``.
 
+   * - ``NEOCAM-SWS-CamApp-005``
+     - Check a join request before it reaches the Wi-Fi stack, forward join and forget requests, and report the link as JSON with the network name escaped. A failure of the Wi-Fi stack is returned unchanged. Allocated from ``SRS_NeoCam_00003``, ``-00005``, ``-00006``, ``-00007``, ``-00010``.
+     - :ref:`ASV CamSupv external network <sws-camapp-network>`
+     - ``application`` host case in ``test/test_application.c`` of neocam_csw, cases ``TC_NeoCam_NET_003`` to ``-010``.
+   * - ``NEOCAM-SWS-CamApp-006``
+     - Offer a "Wi-Fi network" section in the dashboard: show the link state and the address to open, take the network name and passphrase, and offer to forget the network. The passphrase field is emptied after sending and never filled from the camera. Allocated from ``SRS_NeoCam_00003``, ``-00005``, ``-00006``, ``-00007``.
+     - :ref:`ASW CamHmi dashboard and content <sws-camapp-hmi>`
+     - ``test/test_application.c`` of neocam_csw, case ``TC_NeoCam_NET_002``, for presence and size; browser cases ``TC_NeoCam_UI_001`` to ``-006`` of ``NEOCAM-SRS-ExternalNetwork`` against a simulated camera. Test on the board pending.
+
 7 Functional specification
 --------------------------
 
@@ -126,6 +141,8 @@ ASW CamHmi dashboard and content
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The HMI uses initialized camera details for dashboard generation. It exposes callbacks for latest preview, streaming, photo and profile operations. It forwards releases through Rte and reports capture outcomes to diagnostics.
+
+The page is written in two parts so that each string literal stays within the 4095-character limit of portable C. The second part is the "Wi-Fi network" section. It reads ``GET /api/network`` every three seconds and shows one of: "not set up"; "joining <name>" with "network not found" or "passphrase rejected" when the latest attempt failed; or "<name>" with "connected" when the page was opened through the external network, and otherwise the instruction to switch the phone to that network and open the camera's address there. "Join" sends the name and passphrase with ``POST /api/network`` as ``application/json`` and then empties the passphrase field. "Forget" sends ``DELETE /api/network`` and is hidden while no network is set up. An error text from the camera is shown in place of the state. The page declares ``charset=utf-8`` so that network names and the page's own symbols display correctly.
 
 .. _sws-camapp-diagnostics:
 
@@ -140,6 +157,15 @@ ASV CamSupv profile and still capture
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 CamSupv resolves exact preset names, rejects the photo-only preset for preview selection, and forwards the selected ID. The photo callback invokes the dedicated pipeline service. Profile JSON reports current state, estimates and available presets.
+
+.. _sws-camapp-network:
+
+ASV CamSupv external network
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``CamSupv_JoinNetwork`` returns ``NEO_E_PARAM`` for a null pointer, a name of 0 or more than 32 bytes, or a passphrase of fewer than 8 or more than 63 characters, and otherwise forwards to ``Rte_NetworkJoin``. ``CamSupv_ForgetNetwork`` forwards to ``Rte_NetworkForget``.
+
+``CamSupv_NetworkJson`` reads ``Rte_NetworkStatus`` and writes ``{"state":"…","ssid":"…","address":"…","failure":"…"}``. ``state`` is ``not_configured``, ``connecting`` or ``connected``. ``failure`` is ``none``, ``not_found``, ``auth`` or ``other``. ``address`` is the dotted IPv4 address while connected and empty otherwise. In ``ssid`` a quotation mark and a backslash are escaped with a backslash, control characters and 0x7F are written as ``\u00XX``, and all other bytes pass unchanged, so UTF-8 names stay readable. The longest escaped name is 192 bytes. The text has no member for the passphrase.
 
 .. _sws-camapp-device:
 
@@ -454,6 +480,22 @@ ASV CamSupv
      - Serializes the state, profile settings and errors.
    * - Available via
      - ``CamSupv.h``
+
+.. list-table:: CamSupv external network services
+   :header-rows: 1
+
+   * - Service
+     - Return value
+     - Description
+   * - ``Neo_StatusType CamSupv_JoinNetwork(const char *ssid, const char *password)``
+     - ``NEO_OK``, ``NEO_E_PARAM``, or the Rte result.
+     - Checks and forwards a join request. Synchronous; returns before the link is up.
+   * - ``Neo_StatusType CamSupv_ForgetNetwork(void)``
+     - The Rte result.
+     - Forwards a forget request.
+   * - ``Neo_StatusType CamSupv_NetworkJson(char *text, uint32 capacity, uint32 *length)``
+     - ``NEO_OK``, ``NEO_E_PARAM``, ``NEO_E_TOO_LARGE``, or the Rte result.
+     - Serializes the external network status.
 
 DE CamDev
 ~~~~~~~~~
