@@ -18,10 +18,10 @@ static Neo_StatusType page(char *text, uint32 capacity, uint32 *length)
 {
     if (text == NULL_PTR || capacity == 0U || length == NULL_PTR) return NEO_E_PARAM;
     int size = snprintf(text, capacity,
-        "<!doctype html><meta name=viewport content='width=device-width'>"
+        "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
         "<title>NeoCam</title><style>body{font:16px system-ui;max-width:1000px;margin:auto;padding:20px;background:#111827;color:#eee}"
         "img{display:block;max-width:100%%;height:auto;margin-top:16px;background:#000;min-height:120px}"
-        "button,select,a{font:inherit;padding:8px;margin:4px;border-radius:6px}button,select{background:#25334c;color:white;border:1px solid #607080}"
+        "button,select,a,input{font:inherit;padding:8px;margin:4px;border-radius:6px}button,select,input{background:#25334c;color:white;border:1px solid #607080}"
         "a{color:#8df}code{color:#8df}pre{white-space:pre-wrap;font-size:13px}small{color:#b9c4d2}</style>"
         "<h1>NeoCam · %s</h1><p>Direct Wi-Fi camera preview and full-resolution photos</p>"
         "<label>Profile <select id=profiles aria-label='Camera profile'></select></label>"
@@ -52,7 +52,25 @@ static Neo_StatusType page(char *text, uint32 capacity, uint32 *length)
         "$('view').onerror=()=>{if(!retry)retry=setTimeout(()=>{retry=null;$('view').src='/stream?t='+Date.now()},1000)};"
         "refresh();setInterval(refresh,1000);</script>", camera_info.sensor_name);
     if (size < 0 || (uint32)size >= capacity) return NEO_E_TOO_LARGE;
-    *length = (uint32)size;
+    /* Home network setup: a second literal keeps each one within the portable C string limit.
+     * The passphrase field is write-only; no response ever carries it back. */
+    int added = snprintf(text + size, capacity - (uint32)size,
+        "<details><summary>Home Wi-Fi: <span id=net role=status>…</span></summary>"
+        "<small>Join your home Wi-Fi so your phone keeps its Internet while it shows the camera. "
+        "The camera's own network stays on for setup.</small><br>"
+        "<input id=ssid placeholder='Network name' maxlength=32 autocapitalize=off aria-label='Network name'>"
+        "<input id=pass type=password placeholder=Passphrase maxlength=63 aria-label=Passphrase>"
+        "<button id=join>Join</button><button id=forget hidden>Forget</button></details>"
+        "<script>async function net(){try{const n=await json('/api/network'),f={not_found:'network not found',auth:'passphrase rejected'};"
+        "$('net').textContent=n.state=='connected'?n.ssid+(location.hostname==n.address?' · connected':' · switch your phone to it and open http://'+n.address+'/'):"
+        "n.state=='connecting'?'joining '+n.ssid+(n.failure=='none'?'…':' · '+(f[n.failure]||'failed')+', retrying'):'not set up';"
+        "$('forget').hidden=n.state=='not_configured'}catch(e){}}"
+        "$('join').onclick=async()=>{try{await json('/api/network',{method:'POST',headers:{'Content-Type':'application/json'},"
+        "body:JSON.stringify({ssid:$('ssid').value,password:$('pass').value})});$('pass').value='';net()}catch(e){$('net').textContent=e.message}};"
+        "$('forget').onclick=async()=>{try{await json('/api/network',{method:'DELETE'});net()}catch(e){$('net').textContent=e.message}};"
+        "net();setInterval(net,3000);</script>");
+    if (added < 0 || (uint32)added >= capacity - (uint32)size) return NEO_E_TOO_LARGE;
+    *length = (uint32)(size + added);
     return NEO_OK;
 }
 
@@ -90,5 +108,8 @@ const Neo_HttpPortsType CamHmi_HttpPorts = {
     .select_profile = Rte_SelectProfile,
     .release = Rte_DeviceRelease,
     .stream_opened = Rte_DiagOpened,
-    .stream_frame = Rte_DiagStreamed
+    .stream_frame = Rte_DiagStreamed,
+    .network = Rte_NetworkJson,
+    .join_network = Rte_JoinNetwork,
+    .forget_network = Rte_ForgetNetwork
 };

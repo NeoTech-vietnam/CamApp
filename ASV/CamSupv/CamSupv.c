@@ -49,3 +49,64 @@ Neo_StatusType CamSupv_ProfileJson(char *text, uint32 capacity, uint32 *length)
     *length = (uint32)(used + added);
     return NEO_OK;
 }
+
+static uint32 text_length(const char *text, uint32 limit)
+{
+    uint32 length = 0U;
+    while (length <= limit && text[length] != '\0') ++length;
+    return length;
+}
+
+Neo_StatusType CamSupv_JoinNetwork(const char *ssid, const char *password)
+{
+    if (ssid == NULL_PTR || password == NULL_PTR) return NEO_E_PARAM;
+    /* Refuse what no WPA2 or WPA3 personal network can use before anything is stored. */
+    uint32 ssid_length = text_length(ssid, NEO_NETWORK_SSID_MAX_LENGTH);
+    uint32 password_length = text_length(password, NEO_NETWORK_PASSWORD_MAX_LENGTH);
+    if (ssid_length == 0U || ssid_length > NEO_NETWORK_SSID_MAX_LENGTH ||
+        password_length < 8U || password_length > NEO_NETWORK_PASSWORD_MAX_LENGTH) return NEO_E_PARAM;
+    return Rte_NetworkJoin(ssid, password);
+}
+
+Neo_StatusType CamSupv_ForgetNetwork(void)
+{
+    return Rte_NetworkForget();
+}
+
+Neo_StatusType CamSupv_NetworkJson(char *text, uint32 capacity, uint32 *length)
+{
+    if (text == NULL_PTR || capacity == 0 || length == NULL_PTR) return NEO_E_PARAM;
+    Neo_NetworkStatusType status;
+    Neo_StatusType result = Rte_NetworkStatus(&status);
+    if (result != NEO_OK) return result;
+    static const char *states[] = {"not_configured", "connecting", "connected"};
+    static const char *failures[] = {"none", "not_found", "auth", "other"};
+    /* A network name is free text chosen by its owner: escape it for JSON. UTF-8 passes. */
+    char name[NEO_NETWORK_SSID_MAX_LENGTH * 6U + 1U];
+    uint32 used = 0U;
+    for (uint32 index = 0U; index < NEO_NETWORK_SSID_MAX_LENGTH && status.ssid[index] != '\0'; ++index) {
+        unsigned char value = (unsigned char)status.ssid[index];
+        if (value == '"' || value == '\\') {
+            name[used++] = '\\';
+            name[used++] = (char)value;
+        } else if (value < 0x20U || value == 0x7FU) {
+            used += (uint32)snprintf(name + used, 7U, "\\u%04x", (unsigned)value);
+        } else {
+            name[used++] = (char)value;
+        }
+    }
+    name[used] = '\0';
+    char address[16] = "";
+    if (status.state == NEO_NETWORK_CONNECTED) {
+        (void)snprintf(address, sizeof(address), "%u.%u.%u.%u", (unsigned)status.address[0],
+                       (unsigned)status.address[1], (unsigned)status.address[2], (unsigned)status.address[3]);
+    }
+    int size = snprintf(text, capacity,
+        "{\"state\":\"%s\",\"ssid\":\"%s\",\"address\":\"%s\",\"failure\":\"%s\"}",
+        (unsigned)status.state < sizeof(states) / sizeof(states[0]) ? states[status.state] : "not_configured",
+        name, address,
+        (unsigned)status.failure < sizeof(failures) / sizeof(failures[0]) ? failures[status.failure] : "other");
+    if (size < 0 || (uint32)size >= capacity) return NEO_E_TOO_LARGE;
+    *length = (uint32)size;
+    return NEO_OK;
+}
