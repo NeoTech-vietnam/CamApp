@@ -31,7 +31,7 @@ Specification of CamApp
      - Initial specification of the manifest-selected implementation.
    * - 2026-12-20
      - 1.1
-     - External network setup in the dashboard and the supervisor (``NEOCAM-SWS-CamApp-005`` and ``-006``), allocated from ``SRS_NeoCam_00003``, ``-00005``, ``-00006`` and ``-00007`` in ``NEOCAM-SRS-ExternalNetwork``. The page now declares UTF-8. Each new or changed function, type and setting carries a ``TRACE[...]`` comment with its requirement IDs, and each test case has an ID.
+     - External network setup in the dashboard and the supervisor (``NEOCAM-SWS-CamApp-005`` and ``-006``), allocated from ``SRS_NeoCam_00003``, ``-00005``, ``-00006``, ``-00007`` and ``-00010`` in ``NEOCAM-SRS-ExternalNetwork``. The page now declares UTF-8. Each new or changed function, type and setting carries a ``TRACE[...]`` comment with its requirement IDs, and each test case has an ID.
 
 .. contents:: Contents
    :local:
@@ -124,11 +124,11 @@ CamApp implements the camera dashboard, photo/profile supervision, diagnostic me
      - `DE/CamDev/CamDev.c <https://github.com/NeoTech-vietnam/CamApp/blob/9d0e15bb06aa5c036d4d9e16c1d6f677ceb75883/DE/CamDev/CamDev.c>`__ and ``test/test_application.c``.
 
    * - ``NEOCAM-SWS-CamApp-005``
-     - Check a join request before it reaches the Wi-Fi stack, forward join and forget requests, and report the link as JSON with the network name escaped. Allocated from ``SRS_NeoCam_00003``, ``-00005``, ``-00006``, ``-00007``.
+     - Check a join request before it reaches the Wi-Fi stack, forward join and forget requests, and report the link as JSON with the network name escaped. A failure of the Wi-Fi stack is returned unchanged. Allocated from ``SRS_NeoCam_00003``, ``-00005``, ``-00006``, ``-00007``, ``-00010``.
      - :ref:`ASV CamSupv external network <sws-camapp-network>`
      - ``application`` host case in ``test/test_application.c`` of neocam_csw, cases ``TC_NeoCam_NET_003`` to ``-010``.
    * - ``NEOCAM-SWS-CamApp-006``
-     - Offer a "Wi-Fi network" section in the dashboard: show the link state and the address to open, take the network name and passphrase, and offer to forget the network. Allocated from ``SRS_NeoCam_00003``, ``-00005``, ``-00006``.
+     - Offer a "Wi-Fi network" section in the dashboard: show the link state and the address to open, take the network name and passphrase, and offer to forget the network. The passphrase field is emptied after sending and never filled from the camera. Allocated from ``SRS_NeoCam_00003``, ``-00005``, ``-00006``, ``-00007``.
      - :ref:`ASW CamHmi dashboard and content <sws-camapp-hmi>`
      - ``test/test_application.c`` of neocam_csw, case ``TC_NeoCam_NET_002``, for presence and size; browser cases ``TC_NeoCam_UI_001`` to ``-006`` of ``NEOCAM-SRS-ExternalNetwork`` against a simulated camera. Test on the board pending.
 
