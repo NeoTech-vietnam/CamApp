@@ -50,6 +50,12 @@ Neo_StatusType CamSupv_ProfileJson(char *text, uint32 capacity, uint32 *length)
     return NEO_OK;
 }
 
+/** @brief   TRACE[NEOCAM-SWS-CamApp-005], TRACE[SRS_NeoCam_00003]
+ *  @details Measures a text without reading far past the longest length accepted.
+ *  @param[in] text  Null-terminated text.
+ *  @param[in] limit Longest length accepted.
+ *  @return  Length of the text, or limit + 1 when it is longer than limit.
+ */
 static uint32 text_length(const char *text, uint32 limit)
 {
     uint32 length = 0U;
@@ -57,6 +63,9 @@ static uint32 text_length(const char *text, uint32 limit)
     return length;
 }
 
+/** @brief   TRACE[NEOCAM-SWS-CamApp-005], TRACE[SRS_NeoCam_00003], TRACE[SRS_NeoCam_00010]
+ *  @details Implements the contract documented in CamSupv.h.
+ */
 Neo_StatusType CamSupv_JoinNetwork(const char *ssid, const char *password)
 {
     if (ssid == NULL_PTR || password == NULL_PTR) return NEO_E_PARAM;
@@ -68,11 +77,17 @@ Neo_StatusType CamSupv_JoinNetwork(const char *ssid, const char *password)
     return Rte_NetworkJoin(ssid, password);
 }
 
+/** @brief   TRACE[NEOCAM-SWS-CamApp-005], TRACE[SRS_NeoCam_00006]
+ *  @details Implements the contract documented in CamSupv.h.
+ */
 Neo_StatusType CamSupv_ForgetNetwork(void)
 {
     return Rte_NetworkForget();
 }
 
+/** @brief   TRACE[NEOCAM-SWS-CamApp-005], TRACE[SRS_NeoCam_00005], TRACE[SRS_NeoCam_00007]
+ *  @details Implements the contract documented in CamSupv.h.
+ */
 Neo_StatusType CamSupv_NetworkJson(char *text, uint32 capacity, uint32 *length)
 {
     if (text == NULL_PTR || capacity == 0 || length == NULL_PTR) return NEO_E_PARAM;

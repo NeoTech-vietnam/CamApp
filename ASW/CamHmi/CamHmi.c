@@ -14,6 +14,18 @@ Neo_StatusType CamHmi_Init(void)
 
 Neo_StatusType CamHmi_Deinit(void) { return NEO_OK; }
 
+/** @brief   TRACE[NEOCAM-SWS-CamApp-006], TRACE[SRS_NeoCam_00003], TRACE[SRS_NeoCam_00005],
+ *           TRACE[SRS_NeoCam_00006]
+ *  @details Writes the dashboard page. Changed for the external network: the page declares
+ *           UTF-8, styles input fields, and ends with a "Wi-Fi network" section that shows
+ *           the link state and the address to open, takes a network name and passphrase,
+ *           and offers to forget the network. The rest of the page is unchanged.
+ *  @param[out] text     Buffer for the page.
+ *  @param[in]  capacity Size of the buffer in bytes.
+ *  @param[out] length   Number of bytes written, without the terminator.
+ *  @return  NEO_OK; NEO_E_PARAM for a null pointer or an empty buffer; NEO_E_TOO_LARGE
+ *           when the page does not fit.
+ */
 static Neo_StatusType page(char *text, uint32 capacity, uint32 *length)
 {
     if (text == NULL_PTR || capacity == 0U || length == NULL_PTR) return NEO_E_PARAM;
@@ -52,11 +64,12 @@ static Neo_StatusType page(char *text, uint32 capacity, uint32 *length)
         "$('view').onerror=()=>{if(!retry)retry=setTimeout(()=>{retry=null;$('view').src='/stream?t='+Date.now()},1000)};"
         "refresh();setInterval(refresh,1000);</script>", camera_info.sensor_name);
     if (size < 0 || (uint32)size >= capacity) return NEO_E_TOO_LARGE;
-    /* Home network setup: a second literal keeps each one within the portable C string limit.
-     * The passphrase field is write-only; no response ever carries it back. */
+    /* TRACE[NEOCAM-SWS-CamApp-006], TRACE[SRS_NeoCam_00007]: external network section. A second
+     * literal keeps each one within the portable C string limit. The passphrase field is
+     * write-only: the script clears it after sending, and no response carries it back. */
     int added = snprintf(text + size, capacity - (uint32)size,
-        "<details><summary>Home Wi-Fi: <span id=net role=status>…</span></summary>"
-        "<small>Join your home Wi-Fi so your phone keeps its Internet while it shows the camera. "
+        "<details><summary>Wi-Fi network: <span id=net role=status>…</span></summary>"
+        "<small>Join the Wi-Fi network your phone uses, such as a router or a phone hotspot, so your phone keeps its Internet while it shows the camera. "
         "The camera's own network stays on for setup.</small><br>"
         "<input id=ssid placeholder='Network name' maxlength=32 autocapitalize=off aria-label='Network name'>"
         "<input id=pass type=password placeholder=Passphrase maxlength=63 aria-label=Passphrase>"
@@ -98,6 +111,11 @@ static Neo_StatusType frame(boolean capture, Neo_FrameType *value)
     return result;
 }
 
+/** @brief   TRACE[NEOCAM-SWS-CamApp-006], TRACE[NEOCAM-SWS-NeoContracts-003]
+ *  @details Ports the user interface gives the HTTP transport. Changed for the external
+ *           network: network, join_network and forget_network are routed through the Rte
+ *           to the supervisor.
+ */
 const Neo_HttpPortsType CamHmi_HttpPorts = {
     .page = page,
     .metrics = Rte_DiagJson,
